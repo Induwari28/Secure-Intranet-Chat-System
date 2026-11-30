@@ -22,3 +22,12 @@
 # virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
 hs_err_pid*
 replay_pid*
+
+# TLS material: generate locally with keytool, never commit private keys
+src/main/resources/certificates/*.p12
+src/main/resources/certificates/*.jks
+src/main/resources/certificates/*.crt
+
+# Maven build output
+target/
+cp.txt
