@@ -1,7 +1,16 @@
 package com.corporatechat.client;
 
 import java.awt.BorderLayout;
-import java.awt.FlowLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.EOFException;
@@ -16,6 +25,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import javax.crypto.SecretKey;
+import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -31,6 +41,15 @@ import com.corporatechat.model.MessageDto.MessageType;
 public class ChatClientFrame extends JFrame {
 
     private static final long serialVersionUID = 1L;
+
+    private static final Color FRAME_BACKGROUND = new Color(0x0F172A);
+    private static final Color PANEL_BACKGROUND = new Color(0x1E293B);
+    private static final Color CHAT_BACKGROUND = new Color(0x111827);
+    private static final Color BORDER_COLOR = new Color(0x334155);
+    private static final Color TEXT_COLOR = new Color(0xF8FAFC);
+    private static final Color MUTED_TEXT_COLOR = new Color(0xCBD5E1);
+    private static final Color SEND_COLOR = new Color(0x3B82F6);
+    private static final Color SEND_HOVER_COLOR = new Color(0x2563EB);
 
     private final JTextField usernameField = new JTextField("user", 12);
     private final JTextField recipientField = new JTextField(12);
@@ -70,33 +89,163 @@ public class ChatClientFrame extends JFrame {
 
     private void buildUi() {
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
-        setLayout(new BorderLayout(8, 8));
+        JPanel root = new JPanel(new BorderLayout(0, 12));
+        root.setBackground(FRAME_BACKGROUND);
+        root.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
 
-        JPanel connectionPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        connectionPanel.add(new JLabel("Username:"));
-        connectionPanel.add(usernameField);
-        connectionPanel.add(new JLabel("Recipient (blank/ALL = broadcast):"));
-        connectionPanel.add(recipientField);
-        connectionPanel.add(statusLabel);
-        add(connectionPanel, BorderLayout.NORTH);
+        styleField(usernameField);
+        styleField(recipientField);
+        styleField(messageInput);
+
+        JPanel connectionPanel = new JPanel(new GridBagLayout());
+        connectionPanel.setBackground(PANEL_BACKGROUND);
+        connectionPanel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER_COLOR),
+                BorderFactory.createEmptyBorder(12, 16, 12, 16)));
+
+        GridBagConstraints headerConstraints = new GridBagConstraints();
+        headerConstraints.gridy = 0;
+        headerConstraints.fill = GridBagConstraints.HORIZONTAL;
+        headerConstraints.anchor = GridBagConstraints.WEST;
+        headerConstraints.insets = new Insets(0, 0, 0, 14);
+        headerConstraints.weightx = 0.35;
+        connectionPanel.add(createInputGroup("Username", usernameField), headerConstraints);
+
+        headerConstraints.gridx = 1;
+        headerConstraints.weightx = 0.55;
+        connectionPanel.add(createInputGroup("Recipient (blank/ALL = broadcast)", recipientField),
+                headerConstraints);
+
+        styleStatusLabel("Not connected");
+        headerConstraints.gridx = 2;
+        headerConstraints.weightx = 0;
+        headerConstraints.insets = new Insets(0, 0, 0, 0);
+        headerConstraints.anchor = GridBagConstraints.CENTER;
+        connectionPanel.add(statusLabel, headerConstraints);
+        root.add(connectionPanel, BorderLayout.NORTH);
 
         messageArea.setEditable(false);
         messageArea.setLineWrap(true);
         messageArea.setWrapStyleWord(true);
-        add(new JScrollPane(messageArea), BorderLayout.CENTER);
+        messageArea.setFont(uiFont(Font.PLAIN, 14));
+        messageArea.setForeground(TEXT_COLOR);
+        messageArea.setBackground(CHAT_BACKGROUND);
+        messageArea.setCaretColor(TEXT_COLOR);
+        messageArea.setMargin(new Insets(10, 10, 10, 10));
 
-        JPanel composePanel = new JPanel(new BorderLayout(6, 0));
+        JScrollPane transcriptScrollPane = new JScrollPane(messageArea);
+        transcriptScrollPane.setBorder(BorderFactory.createEmptyBorder());
+        transcriptScrollPane.setBackground(CHAT_BACKGROUND);
+        transcriptScrollPane.getViewport().setBackground(CHAT_BACKGROUND);
+        transcriptScrollPane.getVerticalScrollBar().setBackground(CHAT_BACKGROUND);
+
+        JPanel transcriptPanel = new JPanel(new BorderLayout());
+        transcriptPanel.setBackground(CHAT_BACKGROUND);
+        transcriptPanel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER_COLOR),
+                BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+        transcriptPanel.add(transcriptScrollPane, BorderLayout.CENTER);
+        root.add(transcriptPanel, BorderLayout.CENTER);
+
+        JPanel composePanel = new JPanel(new BorderLayout(10, 0));
+        composePanel.setBackground(PANEL_BACKGROUND);
+        composePanel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER_COLOR),
+                BorderFactory.createEmptyBorder(10, 12, 10, 12)));
         composePanel.add(messageInput, BorderLayout.CENTER);
+        messageInput.setPreferredSize(new Dimension(100, 40));
+        styleSendButton();
         composePanel.add(sendButton, BorderLayout.EAST);
-        add(composePanel, BorderLayout.SOUTH);
+        root.add(composePanel, BorderLayout.SOUTH);
 
         sendButton.setEnabled(false);
         sendButton.addActionListener(event -> sendCurrentMessage());
         messageInput.addActionListener(event -> sendCurrentMessage());
 
+        setContentPane(root);
         setSize(820, 540);
         setMinimumSize(new java.awt.Dimension(560, 360));
         setLocationByPlatform(true);
+    }
+
+    private JPanel createInputGroup(String labelText, JTextField field) {
+        JPanel group = new JPanel(new BorderLayout(0, 5));
+        group.setBackground(PANEL_BACKGROUND);
+        JLabel label = new JLabel(labelText);
+        label.setFont(uiFont(Font.PLAIN, 12));
+        label.setForeground(MUTED_TEXT_COLOR);
+        group.add(label, BorderLayout.NORTH);
+        group.add(field, BorderLayout.CENTER);
+        return group;
+    }
+
+    private void styleField(JTextField field) {
+        field.setFont(uiFont(Font.PLAIN, 14));
+        field.setForeground(TEXT_COLOR);
+        field.setBackground(CHAT_BACKGROUND);
+        field.setCaretColor(TEXT_COLOR);
+        field.setSelectionColor(SEND_COLOR);
+        field.setSelectedTextColor(TEXT_COLOR);
+        field.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER_COLOR),
+                BorderFactory.createEmptyBorder(7, 9, 7, 9)));
+    }
+
+    private void styleStatusLabel(String status) {
+        statusLabel.setText(status);
+        boolean isConnected = status != null && status.startsWith("Connected");
+        Color background = isConnected ? new Color(0x14532D) : new Color(0x334155);
+        Color foreground = isConnected ? new Color(0x86EFAC) : MUTED_TEXT_COLOR;
+        Color border = isConnected ? new Color(0x166534) : new Color(0x475569);
+        statusLabel.setFont(uiFont(Font.BOLD, 12));
+        statusLabel.setForeground(foreground);
+        statusLabel.setBackground(background);
+        statusLabel.setOpaque(true);
+        statusLabel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(border),
+                BorderFactory.createEmptyBorder(6, 10, 6, 10)));
+    }
+
+    private void styleSendButton() {
+        sendButton.setFont(uiFont(Font.BOLD, 14));
+        sendButton.setForeground(TEXT_COLOR);
+        sendButton.setBackground(SEND_COLOR);
+        sendButton.setFocusPainted(true);
+        sendButton.setRolloverEnabled(true);
+        sendButton.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(SEND_COLOR),
+                BorderFactory.createEmptyBorder(8, 18, 8, 18)));
+        sendButton.setPreferredSize(new Dimension(92, 40));
+        sendButton.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseEntered(MouseEvent event) {
+                sendButton.setBackground(SEND_HOVER_COLOR);
+            }
+
+            @Override
+            public void mouseExited(MouseEvent event) {
+                sendButton.setBackground(SEND_COLOR);
+            }
+        });
+        sendButton.addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusGained(FocusEvent event) {
+                sendButton.setBorder(BorderFactory.createCompoundBorder(
+                        BorderFactory.createLineBorder(new Color(0x93C5FD), 2),
+                        BorderFactory.createEmptyBorder(7, 17, 7, 17)));
+            }
+
+            @Override
+            public void focusLost(FocusEvent event) {
+                sendButton.setBorder(BorderFactory.createCompoundBorder(
+                        BorderFactory.createLineBorder(SEND_COLOR),
+                        BorderFactory.createEmptyBorder(8, 18, 8, 18)));
+            }
+        });
+    }
+
+    private Font uiFont(int style, int size) {
+        return new Font("Segoe UI", style, size);
     }
 
     public final void attachTransport(InputStream input, OutputStream output,
@@ -112,7 +261,7 @@ public class ChatClientFrame extends JFrame {
 
         SwingUtilities.invokeLater(() -> {
             sendButton.setEnabled(true);
-            statusLabel.setText("Connected");
+            styleStatusLabel("Connected");
         });
 
         Thread receiver = new Thread(this::receiveLoop, "chat-client-receive");
@@ -211,7 +360,7 @@ public class ChatClientFrame extends JFrame {
     }
 
     private void setStatus(String status) {
-        SwingUtilities.invokeLater(() -> statusLabel.setText(status));
+        SwingUtilities.invokeLater(() -> styleStatusLabel(status));
     }
 
     void setStatusText(String status) {
@@ -244,7 +393,7 @@ public class ChatClientFrame extends JFrame {
         String displayStatus = finalStatus;
         SwingUtilities.invokeLater(() -> {
             sendButton.setEnabled(false);
-            statusLabel.setText(displayStatus);
+            styleStatusLabel(displayStatus);
         });
     }
 
