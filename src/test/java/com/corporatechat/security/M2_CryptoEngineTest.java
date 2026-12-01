@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
@@ -15,7 +17,10 @@ import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 
 import com.corporatechat.client.ClientCryptoWrapper;
+import com.corporatechat.client.ClientMessageTransport;
 import com.corporatechat.concurrency.ChatPorts;
+import com.corporatechat.model.MessageDto;
+import com.corporatechat.model.MessageDto.MessageType;
 import com.corporatechat.nio.M4_FrameCodec;
 
 class M2_CryptoEngineTest {
@@ -66,6 +71,35 @@ class M2_CryptoEngineTest {
         assertThrows(GeneralSecurityException.class, () -> engine.decrypt(frame, key, 8));
         assertThrows(GeneralSecurityException.class,
                 () -> engine.decrypt(frame, engine.generateSessionKey(), 7));
+    }
+
+    @Test
+    void transportRejectsReplayAndOutOfOrderFramesWithoutAdvancingSequence() throws Exception {
+        SecretKey key = engine.generateSessionKey();
+        byte[] message = new MessageDto(MessageType.CHAT_BROADCAST, "alice", null, "hello")
+                .toJsonBytes();
+        byte[] first = engine.encrypt(message, key, 0);
+        byte[] second = engine.encrypt(message, key, 1);
+        byte[] third = engine.encrypt(message, key, 2);
+        ByteArrayOutputStream frames = new ByteArrayOutputStream();
+        M4_FrameCodec.writeFrame(frames, first);
+        M4_FrameCodec.writeFrame(frames, first); // replay after sequence 0 was accepted
+        M4_FrameCodec.writeFrame(frames, second);
+        M4_FrameCodec.writeFrame(frames, engine.encrypt(message, key, 3)); // out of order
+        M4_FrameCodec.writeFrame(frames, third);
+
+        try (ClientMessageTransport receiver = new ClientMessageTransport(
+                new ByteArrayInputStream(frames.toByteArray()), new ByteArrayOutputStream(), key, engine)) {
+            assertEquals("hello", receiver.receive().getContent());
+            assertEquals(1, receiver.getRecvSeq());
+            assertThrows(GeneralSecurityException.class, receiver::receive);
+            assertEquals(1, receiver.getRecvSeq());
+            assertEquals("hello", receiver.receive().getContent());
+            assertThrows(GeneralSecurityException.class, receiver::receive);
+            assertEquals(2, receiver.getRecvSeq());
+            assertEquals("hello", receiver.receive().getContent());
+            assertEquals(3, receiver.getRecvSeq());
+        }
     }
 
     @Test
