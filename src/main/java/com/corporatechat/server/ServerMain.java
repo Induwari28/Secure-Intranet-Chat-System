@@ -3,9 +3,9 @@ package com.corporatechat.server;
 import com.corporatechat.concurrency.*;
 import com.corporatechat.concurrency.adapters.M5Adapter;
 import com.corporatechat.concurrency.admin.AdminConsoleServer;
-import com.corporatechat.concurrency.stub.StubPorts;
 import com.corporatechat.database.DatabaseManager;
 import com.corporatechat.security.M1_SecurityManager;
+import com.corporatechat.security.M2_CryptoEngine;
 
 import java.util.List;
 
@@ -24,9 +24,7 @@ public class ServerMain {
         if ("true".equalsIgnoreCase(System.getenv("SEED_DEMO_USERS"))) seedDemoUsers(dbManager);
         var db = new M5Adapter(dbManager);                         // is both ChatPorts.Auth and ChatPorts.MessageSink
 
-        // TODO(M2): replace StubPorts.CRYPTO with an adapter over M2's engine once it exists.
-        //           Until then frames are NOT encrypted at application level (TLS still protects the link).
-        var crypto = StubPorts.CRYPTO;
+        var crypto = new M2_CryptoEngine();                        // M2: AES-256-GCM, sequence number as AAD
         var router = new MessageRouter(crypto);
         var orch = new M3_ConnectionOrchestrator(ss, crypto, db, db, router);
 

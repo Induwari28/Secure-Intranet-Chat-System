@@ -51,6 +51,8 @@ public final class MessageRouter {
             c.close();
             unregister(c);
             return false;
+        } catch (IllegalArgumentException e) {
+            return false;         // message too large for one frame: skip it, keep the connection and the sequence
         } finally {
             c.writeLock.unlock();
         }
