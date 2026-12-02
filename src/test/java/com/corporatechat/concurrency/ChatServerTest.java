@@ -82,6 +82,25 @@ class ChatServerTest {
     }
 
     @Test
+    void lockedAccountGetsASpecificMessageButUnknownUserDoesNot() throws Exception {
+        ChatPorts.Auth auth = (u, p) -> {
+            if (u.equals("locky")) throw new ChatPorts.LoginRejectedException("account locked until 14:05");
+            return null;
+        };
+        try (ServerFixture fx = new ServerFixture(auth)) {
+            try (Socket s = TestClient.open(fx.chatPort())) {
+                MessageDto locked = TestClient.rawLogin(s, "locky", "whatever");
+                assertEquals(MessageType.LOGIN_RESPONSE, locked.getType());
+                assertEquals("FAILED: account locked until 14:05", locked.getContent());
+            }
+            try (Socket s = TestClient.open(fx.chatPort())) {
+                MessageDto unknown = TestClient.rawLogin(s, "nobody", "whatever");
+                assertEquals("FAILED: invalid credentials", unknown.getContent());
+            }
+        }
+    }
+
+    @Test
     void duplicateLoginIsRejectedAndOriginalSessionSurvives() throws Exception {
         try (ServerFixture fx = new ServerFixture(); TestClient alice = connect(fx, "alice");
              Socket second = TestClient.open(fx.chatPort())) {

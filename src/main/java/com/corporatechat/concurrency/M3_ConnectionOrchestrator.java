@@ -89,11 +89,12 @@ public class M3_ConnectionOrchestrator {
                 sendPlain(out, loginResponse(null, "FAILED: login expected"));
                 return;
             }
-            String user = authenticate(login.getSender(), login.getContent());
-            if (user == null) {
-                sendPlain(out, loginResponse(login.getSender(), "FAILED: invalid credentials"));
+            LoginResult result = authenticate(login.getSender(), login.getContent());
+            if (result.user() == null) {
+                sendPlain(out, loginResponse(login.getSender(), result.failure()));
                 return;
             }
+            String user = result.user();
 
             // 2. create session; register + deliver key while holding the write lock so that
             //    no broadcast can reach this client before it has received its key
@@ -105,7 +106,7 @@ public class M3_ConnectionOrchestrator {
                 registered = router.register(c);
                 sendPlain(out, registered
                         ? new MessageDto(MessageType.SESSION_KEY, ServerMessages.SERVER, user,
-                            Base64.getEncoder().encodeToString(c.key.getEncoded()))
+                        Base64.getEncoder().encodeToString(c.key.getEncoded()))
                         : loginResponse(user, "FAILED: already logged in"));
             } finally { c.writeLock.unlock(); }
             if (!registered) return;
@@ -127,10 +128,21 @@ public class M3_ConnectionOrchestrator {
         }
     }
 
-    private String authenticate(String user, String pass) {
-        if (user == null || user.isBlank() || pass == null) return null;
-        try { return auth.authenticate(user, pass); }
-        catch (RuntimeException e) { return null; }     // e.g. rate-limit lockout from M5: same generic reply
+    private static final String GENERIC_FAILURE = "FAILED: invalid credentials";
+
+    private record LoginResult(String user, String failure) {}
+
+    /** Wrong password and unknown user give the same text; only an explicit LoginRejectedException (e.g. lockout) differs. */
+    private LoginResult authenticate(String user, String pass) {
+        if (user == null || user.isBlank() || pass == null) return new LoginResult(null, GENERIC_FAILURE);
+        try {
+            String name = auth.authenticate(user, pass);
+            return name != null ? new LoginResult(name, null) : new LoginResult(null, GENERIC_FAILURE);
+        } catch (ChatPorts.LoginRejectedException e) {
+            return new LoginResult(null, "FAILED: " + e.getMessage());
+        } catch (RuntimeException e) {
+            return new LoginResult(null, GENERIC_FAILURE);
+        }
     }
 
     private void chatLoop(ClientConnection c) throws IOException, GeneralSecurityException {
@@ -199,8 +211,8 @@ public class M3_ConnectionOrchestrator {
             if (!visible) continue;
             if (shown++ == MAX_HISTORY_ROWS) { sb.append("... (more results not shown)"); break; }
             sb.append('[').append(Instant.ofEpochMilli(r.getTimestamp())).append("] ")
-              .append(r.getSender()).append(" -> ").append(r.isBroadcast() ? MessageDto.BROADCAST : r.getRecipient())
-              .append(": ").append(r.getContent()).append('\n');
+                    .append(r.getSender()).append(" -> ").append(r.isBroadcast() ? MessageDto.BROADCAST : r.getRecipient())
+                    .append(": ").append(r.getContent()).append('\n');
         }
         return shown == 0 ? "No matching messages" : sb.toString().stripTrailing();
     }

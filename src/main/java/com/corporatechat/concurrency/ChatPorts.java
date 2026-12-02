@@ -20,6 +20,12 @@ public final class ChatPorts {
         byte[] decrypt(byte[] cipher, SecretKey k, long expectedSeq) throws GeneralSecurityException;
     }
 
+    /** Thrown by an Auth implementation to give the client a specific, safe-to-show reason (e.g. account locked). */
+    public static class LoginRejectedException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+        public LoginRejectedException(String clientMessage) { super(clientMessage); }
+    }
+
     /** Implemented by an adapter over M5_DatabaseManager.authenticate(). */
     public interface Auth {
         /** @return the authenticated username, or null when credentials are rejected */
