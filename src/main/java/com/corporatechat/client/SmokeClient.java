@@ -4,6 +4,7 @@ import com.corporatechat.model.MessageDto;
 import com.corporatechat.model.MessageDto.MessageType;
 import com.corporatechat.nio.M4_FrameCodec;
 import com.corporatechat.security.M1_SecurityManager;
+import com.corporatechat.security.M2_CryptoEngine;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -31,8 +32,7 @@ public class SmokeClient {
         SecretKey key = new SecretKeySpec(Base64.getDecoder().decode(first.getContent()), "AES");
         System.out.println("logged in as " + a[0]);
 
-        // TODO(integration): swap LoopbackCryptoStub for M2's client wrapper
-        ClientMessageTransport t = new ClientMessageTransport(in, out, key, new LoopbackCryptoStub());
+        ClientMessageTransport t = new ClientMessageTransport(in, out, key, new M2_CryptoEngine());
 
         Thread.startVirtualThread(() -> {
             try {

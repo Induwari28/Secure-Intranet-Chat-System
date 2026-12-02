@@ -9,6 +9,7 @@ import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
 import com.corporatechat.nio.M4_FrameCodec;
+import com.corporatechat.security.M2_CryptoEngine;
 
 public final class ChatClientApp {
 
@@ -38,10 +39,10 @@ public final class ChatClientApp {
         PipedInputStream serverInput = new PipedInputStream(64 * 1024);
         PipedOutputStream clientOutput = new PipedOutputStream(serverInput);
 
-        LoopbackCryptoStub crypto = new LoopbackCryptoStub();
+        M2_CryptoEngine crypto = new M2_CryptoEngine();
         ChatClientFrame frame = new ChatClientFrame(
                 username, clientInput, clientOutput, crypto.generateSessionKey(), crypto);
-        frame.setStatusText("Connected - local loopback (identity crypto stub; not secure)");
+        frame.setStatusText("Connected - local loopback (AES-256-GCM)");
 
         Thread echoServer = new Thread(() -> runEchoServer(serverInput, serverOutput, frame),
                 "chat-client-loopback");

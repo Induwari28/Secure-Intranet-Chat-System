@@ -5,16 +5,17 @@ import com.corporatechat.concurrency.MessageRouter;
 import com.corporatechat.concurrency.admin.AdminConsoleServer;
 import com.corporatechat.concurrency.stub.StubPorts;
 import com.corporatechat.security.M1_SecurityManager;
+import com.corporatechat.security.M2_CryptoEngine;
 
 public class ServerMain {
     public static void main(String[] args) throws Exception {
         var ss = new M1_SecurityManager(5443).getServerSocket();   // call ONCE
 
-        // TODO(integration): replace the stubs with the real adapters once M2 and M5 are merged
-        //   (see concurrency/adapters): new M2CryptoAdapter(...), new M5Adapter(...)
+        // Authentication and history remain temporary until M5 is integrated.
         var sink = new StubPorts.InMemorySink();
-        var router = new MessageRouter(StubPorts.CRYPTO);
-        var orch = new M3_ConnectionOrchestrator(ss, StubPorts.CRYPTO, StubPorts.AUTH, sink, router);
+        var crypto = new M2_CryptoEngine();
+        var router = new MessageRouter(crypto);
+        var orch = new M3_ConnectionOrchestrator(ss, crypto, StubPorts.AUTH, sink, router);
 
         var admin = new AdminConsoleServer(5444, router, orch, AdminConsoleServer.tokenFromEnvironment());
         orch.onStop(admin::stop);        // shutdown step 1 also closes the admin port
