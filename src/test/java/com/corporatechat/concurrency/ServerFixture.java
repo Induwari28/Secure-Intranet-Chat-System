@@ -18,9 +18,11 @@ public final class ServerFixture implements AutoCloseable {
     public final AdminConsoleServer admin;
     private final ServerSocket chat;
 
-    public ServerFixture() throws IOException {
+    public ServerFixture() throws IOException { this(StubPorts.AUTH); }
+
+    public ServerFixture(ChatPorts.Auth auth) throws IOException {
         chat = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
-        orch = new M3_ConnectionOrchestrator(chat, crypto, StubPorts.AUTH, sink, router);
+        orch = new M3_ConnectionOrchestrator(chat, crypto, auth, sink, router);
         admin = new AdminConsoleServer(0, router, orch, ADMIN_TOKEN);
         orch.onStop(admin::stop);
         orch.start();
